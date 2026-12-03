@@ -1,6 +1,7 @@
 export const minecraftProductRecipe = {
   title: 'Mağaza → Oyun içi ürün ekle',
   pageId: 'panel:site:page:main.shop',
+  pagePath: '/admin/shop/create',
   open: ['#drawer_products_add_button'],
   form: '#productsForm',
   operationId: 'products-productsaddcontroller',

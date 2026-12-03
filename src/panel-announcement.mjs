@@ -18,15 +18,17 @@ function recordFrom(result,id){
 export async function openAnnouncementEditor(page,origin,form,id){
   await page.waitForFunction(()=>typeof window.zonelyOpenBroadcastEditor==='function');
   const expected=announcementUrl(origin,id);
-  const pending=page.waitForResponse(response=>{
-    const actual=new URL(response.url());
-    return response.request().method()==='GET'&&actual.origin===expected.origin&&actual.pathname===expected.pathname&&
-      [...expected.searchParams].every(([key,value])=>actual.searchParams.get(key)===value);
-  },{timeout:12000}).catch(()=>null);
+  const result=await page.evaluate(async url=>{
+    const response=await fetch(url,{
+      credentials:'same-origin',redirect:'error',
+      headers:{'X-Requested-With':'XMLHttpRequest'},signal:AbortSignal.timeout(12000),
+    });
+    if(!response.ok)throw Error('The announcement edit panel could not load the selected record');
+    return response.json();
+  },expected.href);
+  const row=recordFrom(result,id);
   await page.evaluate(recordId=>window.zonelyOpenBroadcastEditor(recordId),id);
-  const response=await pending;
-  if(!response?.ok())throw Error('The announcement edit panel could not load the selected record');
-  const row=recordFrom(await response.json(),id);
+  await page.locator(form).waitFor({state:'visible',timeout:12000});
    
   const hydrated=await page.waitForFunction(({form,id,title,category,comments,savedContent,savedTags})=>{
     const fields=document.querySelector(form)?.elements;

@@ -256,7 +256,9 @@ export class Panel {
     const entry = this.index.records.find(row => row.id === pageId && row.kind === 'page' && row.edition === 'site');
     if (!entry) throw Error('Select an indexed site panel page');
     if(recipePath){
-      if(!this.documentWorkflows?.recipes.some(r=>r.pageId===pageId&&r.pagePath===recipePath))throw Error('Select a registered workflow route');
+      const registered = this.documentWorkflows?.recipes.some(r => r.pageId === pageId && r.pagePath === recipePath)
+        || Object.values(recipes).some(r => r.pageId === pageId && r.pagePath === recipePath);
+      if (!registered) throw Error('Select a registered workflow route');
       if(recipePath.includes('{id}')&&(!Number.isSafeInteger(recordId)||recordId<=0))throw Error('This route requires recordId');
       const resolved=recipePath.replace('{id}',String(recordId));
       if(!/^\/admin\/[a-z0-9/_-]+$/i.test(resolved))throw Error('Select a registered workflow route');
@@ -270,8 +272,21 @@ export class Panel {
   async navigate(pageId, open = [], recipePath, recordId) {
     this.allowWrites = false; this.expectedPost = null; this.expectedPostBody=null;
     const page = await this.session();
-    const target=this.route(pageId,recipePath,recordId);
-    const response = await page.goto(this.origin() + target, {waitUntil: 'domcontentloaded'});
+    let target = this.route(pageId, recipePath, recordId);
+    let response = await page.goto(this.origin() + target, {waitUntil: 'domcontentloaded'});
+    const productPage = pageId === minecraftProductRecipe.pageId && recipePath === minecraftProductRecipe.pagePath;
+    const onOrigin = new URL(page.url()).origin === this.origin();
+    if (productPage && onOrigin && !needsLogin(page.url(), this.origin(), target, response?.status())) {
+      const standalone = page.locator('.ze-admin-editor-page[data-admin-editor="create"] ' + minecraftProductRecipe.form);
+      if (response?.ok() && await standalone.count()) {
+        await waitForPageAssets(page);
+        return page;
+      }
+      if (response?.status() !== 403) {
+        target = '/admin/shop';
+        response = await page.goto(this.origin() + target, {waitUntil: 'domcontentloaded'});
+      }
+    }
     if(needsLogin(page.url(),this.origin(),target,response?.status())){
       throw Error('Site sign-in is required. Ask the user before opening the sign-in window.');
     }
