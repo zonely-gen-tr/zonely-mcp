@@ -8,10 +8,12 @@ import * as z from 'zod/v4';
 const accountOrigin = 'https://accounts.zonely.gen.tr';
 const productsPath = '/tr/products';
 const loginPath = '/tr/login';
-const trialPath = '/tr/buy/zonely';
-const drawerPath = '/Files/Controllers/Drawers/store/product.view.unified.php?id=3&view=product&payment=credit';
+const trialPath = '/profile/licenses';
+const legacyTrialPath = '/tr/buy/zonely';
+const drawerPath = '/Files/Controllers/Drawers/store/product.view.unified.php';
 const checkoutPath = '/Files/Controllers/ControllersAll.php?main=Buys&container=UnifiedBuy';
-const productId = '3';
+const legacyProductId = '3';
+const isId = value => /^[1-9]\d{0,14}$/.test(value ?? '');
 const previewLifetime = 5 * 60 * 1000;
 
 export function trialDomain(value) {
@@ -32,8 +34,16 @@ function inspectProducts({html, domain}) {
     .filter(button => button.getAttribute('data-domain').toLowerCase() === domain);
   return matches.map(button => {
     const hero = button.closest('.license-card').querySelector('.license-hero[data-license-id][data-product-id]');
-    return {id: hero?.getAttribute('data-license-id'), product: hero?.getAttribute('data-product-id')};
+    return {id: hero?.getAttribute('data-license-id'), product: hero?.getAttribute('data-product-id'),
+      plan: hero?.getAttribute('data-catalog-plan'), href: button.getAttribute('href')};
   });
+}
+
+function inspectTrialPage(html) {
+  const document = new DOMParser().parseFromString(html, 'text/html');
+  const purchase = document.querySelector('[data-trial-purchase][data-trial-state]');
+  return purchase ? {state: purchase.dataset.trialState,
+    id: purchase.querySelector('[data-trial-form] input[name="productid"]')?.value} : null;
 }
 
 function inspectTrial(html) {
@@ -146,10 +156,13 @@ export class TrialProvisioning {
     if (html === null) throw Error('The account session has expired. Sign in and check its products again.');
     const matches = await page.evaluate(inspectProducts, {html, domain});
     if (!matches.length) return null;
-    if (matches.length !== 1 || !/^[1-9]\d{0,14}$/.test(matches[0].id ?? '')) throw Error('The account has an ambiguous license record for this domain. Check its products.');
+    if (matches.length !== 1 || !isId(matches[0].id)) throw Error('The account has an ambiguous license record for this domain. Check its products.');
     const [license] = matches;
-    return {status: 'dns_step', domain, licenseId: license.id, trial: license.product === productId,
-      productsUrl: accountOrigin + productsPath, nextAction: 'open_dns_guide_for_domain', dnsChanged: false};
+    const dnsPath = '/products/' + license.id + '/dns';
+    return {status: 'dns_step', domain, licenseId: license.id, productId: license.product,
+      trial: license.plan ? license.plan === 'trial' : license.product === legacyProductId,
+      productsUrl: accountOrigin + productsPath, ...(license.href === dnsPath ? {dnsGuideUrl: accountOrigin + dnsPath} : {}),
+      nextAction: 'open_dns_guide_for_domain', dnsChanged: false};
   }
 
   async sessionBinding(context) {
@@ -159,11 +172,20 @@ export class TrialProvisioning {
     return createHash('sha256').update(value).digest('hex');
   }
 
-  async checkoutDetails(context, page) {
-    const response = await this.request(context, drawerPath, {headers: {'X-Requested-With': 'XMLHttpRequest'}});
+  async trialPage(context, page) {
+    const response = await this.request(context, trialPath);
+    if (response.status() === 404 || ([301, 302, 303, 307, 308].includes(response.status()) &&
+        new URL(response.headers().location ?? '/', accountOrigin).pathname === '/404')) return null;
+    if (!response.ok()) throw Error('Could not check the trial page in the signed-in account.');
+    return page.evaluate(inspectTrialPage, await response.text());
+  }
+
+  async checkoutDetails(context, page, productId, confirmedTrialPage) {
+    const query = new URLSearchParams({id: productId, view: 'product', payment: 'credit'});
+    const response = await this.request(context, drawerPath + '?' + query, {headers: {'X-Requested-With': 'XMLHttpRequest'}});
     if (!response.ok()) throw Error('The official trial offer is unavailable.');
     const offer = await page.evaluate(inspectTrial, await response.text());
-    if (offer.id !== productId || !/\b(?:deneme|trial)\b/i.test(offer.title ?? '') ||
+    if (offer.id !== productId || (!confirmedTrialPage && !/\b(?:deneme|trial)\b/i.test(offer.title ?? '')) ||
         !zero(offer.total) || !zero(offer.base) || offer.stock !== '0' || offer.endpoint !== checkoutPath) {
       throw Error('The account’s offer could not be verified as an available zero-cost trial.');
     }
@@ -172,7 +194,7 @@ export class TrialProvisioning {
 
   async checkout(context, domain, offer, action) {
     const response = await this.request(context, checkoutPath, {method: 'POST',
-      form: {view: 'product', payment: 'credit', productid: productId, quantity: '1', domainadress: domain, action,
+      form: {view: 'product', payment: 'credit', productid: offer.id, quantity: '1', domainadress: domain, action,
         ...(offer.csrf ? {'csrf-token': offer.csrf} : {})},
       headers: {Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', Origin: accountOrigin, Referer: accountOrigin + '/tr/profile'}});
     if (!response.ok()) throw Error('The account service could not process the request.');
@@ -184,14 +206,23 @@ export class TrialProvisioning {
   }
 
   async prepare(context, page, domain) {
-    const offer = await this.checkoutDetails(context, page);
+    const trialPage = await this.trialPage(context, page);
+    if (trialPage && (trialPage.state !== 'available' || !isId(trialPage.id))) {
+      return {status: trialPage.state === 'used' ? 'trial_already_used' : 'trial_unavailable', domain,
+        trialUrl: accountOrigin + trialPath, productsUrl: accountOrigin + productsPath};
+    }
+    const trialUrl = accountOrigin + (trialPage ? trialPath : legacyTrialPath);
+    const offer = await this.checkoutDetails(context, page, trialPage?.id ?? legacyProductId, Boolean(trialPage));
     const result = await this.checkout(context, domain, offer, 'checkDomain');
     if (result.status === 'domain_verification_required') return {status: 'ownership_verification_required', domain,
-      trialUrl: accountOrigin + trialPath, nextAction: 'complete_domain_ownership_check_in_account', dnsChanged: false};
+      trialUrl, nextAction: 'complete_domain_ownership_check_in_account', dnsChanged: false};
+    if (['trial_already_used', 'trial_ended', 'trial_ineligible'].includes(result.status)) {
+      return {status: result.status, domain, trialUrl, productsUrl: accountOrigin + productsPath};
+    }
     if (result.status !== 'dns_clear' || (result.domain !== undefined && result.domain !== domain)) {
       return {status: 'domain_unavailable', domain, productsUrl: accountOrigin + productsPath};
     }
-    return {offer};
+    return {offer, trialUrl};
   }
 
   check(value, preview = false) {
@@ -207,7 +238,7 @@ export class TrialProvisioning {
       for (const [token, entry] of this.previews) if (time >= entry.until) this.previews.delete(token);
       if (this.previews.size >= 20) this.previews.delete(this.previews.keys().next().value);
       const token = randomUUID();
-      this.previews.set(token, {domain, binding: await this.sessionBinding(context), until: time + previewLifetime});
+      this.previews.set(token, {domain, productId: ready.offer.id, binding: await this.sessionBinding(context), until: time + previewLifetime});
       return {status: 'ready_for_confirmation', domain, total: 0, token, expiresInSeconds: previewLifetime / 1000,
         nextAction: 'obtain_user_approval_for_this_trial', dnsChanged: false};
     }));
@@ -227,7 +258,9 @@ export class TrialProvisioning {
       this.previews.delete(token);
       const ready = await this.prepare(context, page, domain);
       if (!ready.offer) return ready;
-      if (preview.binding !== await this.sessionBinding(context)) throw Error('The account session changed. Prepare a fresh preview.');
+      if (preview.binding !== await this.sessionBinding(context) || preview.productId !== ready.offer.id) {
+        throw Error('The account session or trial offer changed. Prepare a fresh preview.');
+      }
       try {
         writeFileSync(attempt, '', {flag: 'wx', mode: 0o600});
       } catch (error) {
@@ -237,11 +270,15 @@ export class TrialProvisioning {
       const result = await this.checkout(context, domain, ready.offer, 'purchase').catch(() => null);
       if (result?.status === 'domain_verification_required') {
         unlinkSync(attempt);
-        return {status: 'ownership_verification_required', domain, trialUrl: accountOrigin + trialPath,
+        return {status: 'ownership_verification_required', domain, trialUrl: ready.trialUrl,
           nextAction: 'complete_domain_ownership_check_in_account', dnsChanged: false};
       }
+      if (['trial_already_used', 'trial_ended', 'trial_ineligible'].includes(result?.status)) {
+        unlinkSync(attempt);
+        return {status: result.status, domain, trialUrl: ready.trialUrl, productsUrl: accountOrigin + productsPath};
+      }
       const verified = await this.license(context, page, domain).catch(() => null);
-      if (verified && result?.status === 'success' && zero(result.data?.total) && verified.trial) {
+      if (verified && result?.status === 'success' && zero(result.data?.total) && verified.trial && verified.productId === ready.offer.id) {
         unlinkSync(attempt);
         return {...verified, verified: true, total: 0};
       }
