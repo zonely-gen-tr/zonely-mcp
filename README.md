@@ -33,6 +33,10 @@ Starting with v1.0.2, the first MCP operation checks the official release in the
 
 Ask for a trial preview for a domain you control. Sign in to your Zonely account and confirm the domain and the zero total before applying. The account's DNS guide then shows how to connect your domain. Once your site is ready, link it to your assistant.
 
+### Administration forms
+
+Zonely MCP uses the dedicated editor pages for in-game products, categories, roles, and support tickets when the connected panel provides them. The same workflows support older panel installations through their existing forms. Preview opens or reads the form without submitting changes.
+
 ## Example requests
 
 > Create a private BoxPvP theme draft. Add an arena introduction and feature existing store products on the homepage.

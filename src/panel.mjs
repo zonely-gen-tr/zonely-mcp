@@ -36,6 +36,13 @@ async function waitForPageAssets(page) {
     if (!(error instanceof errors.TimeoutError)) throw error;
   }
 }
+const supportTicketPath = '/admin/supports/ticket/{id}';
+const roleAddPath = '/admin/permissions/forms/drawer_perms_add';
+const roleGiveEditor = {
+  pageId: 'panel:site:page:main.permissions',
+  pagePath: '/admin/permissions/forms/drawer_perms_give',
+  form: '#permsFormGive',
+};
 const recipes = {
   ...pollRecipes,
   ...routeRecipes,
@@ -59,6 +66,7 @@ const recipes = {
   'support.ticket.close': {
     title:'Canlı Destek → Talebi kapat',
     pageId:'panel:site:page:main.livesupports',
+    pagePath:supportTicketPath,
     drawerId:'panel:site:drawer:support_update',
     form:'#supportsEditForm',operationId:'supports-supportsclosecontroller',
     supportAction:'close',requiresRecord:true,
@@ -77,6 +85,7 @@ const recipes = {
   'role.cosmetic.create': {
     title:'Roller → Görünüm rolü ekle',
     pageId:'panel:site:page:main.permissions',
+    pagePath:roleAddPath,
     open:['#drawer_perms_add_button'],
     form:'#permsForm',operationId:'perms-permsaddcontroller',cosmeticRole:true,
     documentation:['/guides/permissions'],fields:[{name:'name',type:'text',required:true},
@@ -86,6 +95,7 @@ const recipes = {
   'store.category.create': {
     title: 'Mağaza → Kategoriler → Kategori ekle',
     pageId: 'panel:site:page:main.shop',
+    pagePath: '/admin/shop/forms/category-create',
     open: ['#categoriesButton', '[data-bs-target="#category_create"]'],
     form: '#categoryAddForm', operationId: 'products-categoriesaddcontroller',
     verify: {operationId: 'products-categorieslistcontroller', query: {start: 0, length: 500}, match: ['name']},
@@ -114,7 +124,11 @@ export class Panel {
     const announcementEdit=this.recipes['form:main.news:broadcastsEditForm'];
     if(announcementEdit)Object.assign(announcementEdit,{announcementEdit:true,requiresRecord:true,recordBodyField:'id',requestBodyMatch:{}});
     const supportReply=this.recipes['form:support_update:supportsEditForm'];
-    if(supportReply)supportReply.supportAction='reply';
+    if(supportReply)Object.assign(supportReply,{supportAction:'reply',pagePath:supportTicketPath});
+    const roleAdd = this.recipes['form:main.permissions:permsForm'];
+    if (roleAdd) roleAdd.pagePath = roleAddPath;
+    const roleGive = this.recipes['form:main.permissions:permsFormGive'];
+    if (roleGive) roleGive.pagePath = roleGiveEditor.pagePath;
     if(this.documentWorkflows){const originals=new Map(this.documentation.guides.map(g=>[g.url,g]));
       this.documentation.guides=this.documentWorkflows.guides.map(g=>({...originals.get(g.url),...g}));
     }
@@ -159,7 +173,7 @@ export class Panel {
       entries.sort((left,right)=>Number(linked(right))-Number(linked(left)));
     }
     const offset=options.offset??0,limit=options.limit??8;
-    return {total:entries.length,offset,items:entries.slice(offset,offset+limit).map(({id,title,pageId,drawerId,requiresRecord,recordContext,form,operationId,nativeProbe,documentation,verification,fields,audience,customerPath,alternateForms})=>({id,title,pageId,drawerId,requiresRecord,recordContext:recordContext&&Object.keys(recordContext),form,operationId,nativeProbe,documentation,verification,audience,customerPath,alternateForms,...(fields?{totalFields:fields.length,fields:fields.slice(0,5)}:{})}))};
+    return {total:entries.length,offset,items:entries.slice(offset,offset+limit).map(({id,title,pageId,pagePath,drawerId,requiresRecord,recordContext,form,operationId,nativeProbe,documentation,verification,fields,audience,customerPath,alternateForms})=>({id,title,pageId,pagePath,drawerId,requiresRecord,recordContext:recordContext&&Object.keys(recordContext),form,operationId,nativeProbe,documentation,verification,audience,customerPath,alternateForms,...(fields?{totalFields:fields.length,fields:fields.slice(0,5)}:{})}))};
   }
   guides({query='',offset=0,limit=8,language=this.documentationLanguage}={}) {
     language=documentationLanguage(language);
@@ -257,7 +271,8 @@ export class Panel {
     if (!entry) throw Error('Select an indexed site panel page');
     if(recipePath){
       const registered = this.documentWorkflows?.recipes.some(r => r.pageId === pageId && r.pagePath === recipePath)
-        || Object.values(recipes).some(r => r.pageId === pageId && r.pagePath === recipePath);
+        || Object.values(recipes).some(r => r.pageId === pageId && r.pagePath === recipePath)
+        || (pageId === roleGiveEditor.pageId && recipePath === roleGiveEditor.pagePath);
       if (!registered) throw Error('Select a registered workflow route');
       if(recipePath.includes('{id}')&&(!Number.isSafeInteger(recordId)||recordId<=0))throw Error('This route requires recordId');
       const resolved=recipePath.replace('{id}',String(recordId));
@@ -274,16 +289,21 @@ export class Panel {
     const page = await this.session();
     let target = this.route(pageId, recipePath, recordId);
     let response = await page.goto(this.origin() + target, {waitUntil: 'domcontentloaded'});
-    const productPage = pageId === minecraftProductRecipe.pageId && recipePath === minecraftProductRecipe.pagePath;
-    const onOrigin = new URL(page.url()).origin === this.origin();
-    if (productPage && onOrigin && !needsLogin(page.url(), this.origin(), target, response?.status())) {
-      const standalone = page.locator('.ze-admin-editor-page[data-admin-editor="create"] ' + minecraftProductRecipe.form);
-      if (response?.ok() && await standalone.count()) {
+    const editor = recipePath && [
+      minecraftProductRecipe,
+      recipes['store.category.create'],
+      recipes['role.cosmetic.create'],
+      roleGiveEditor,
+      recipes['support.ticket.close']
+    ].find(recipe => recipe.pageId === pageId && recipe.pagePath === recipePath);
+    const location = new URL(page.url());
+    if (editor && location.origin === this.origin() && !needsLogin(page.url(), this.origin(), target, response?.status())) {
+      if (response?.ok() && location.pathname.replace(/\/$/, '') === target && await page.locator('.ze-admin-editor-page ' + editor.form).count()) {
         await waitForPageAssets(page);
         return page;
       }
       if (response?.status() !== 403) {
-        target = '/admin/shop';
+        target = this.route(pageId);
         response = await page.goto(this.origin() + target, {waitUntil: 'domcontentloaded'});
       }
     }
@@ -525,8 +545,13 @@ export class Panel {
       await this.mountDrawer(recipe.drawerTrigger.parentId);
        
       await page.locator(recipe.drawerTrigger.selector.replace('{id}',String(recordId))).dispatchEvent('click');
-    }else if(recipe.drawerId)await this.mountDrawer(recipe.drawerId,recordId,recipe.requiresRecord,drawerQuery,
-      this.audience==='customer'?recipe.form:undefined);
+    }else if(recipe.drawerId){
+      const directTicket = recipe.supportAction && this.audience === 'admin' &&
+        new URL(page.url()).pathname.replace(/\/$/, '') === this.route(recipe.pageId,supportTicketPath,recordId) &&
+        await page.locator('.ze-admin-editor-page ' + recipe.form).count() === 1;
+      if(!directTicket)await this.mountDrawer(recipe.drawerId,recordId,recipe.requiresRecord,drawerQuery,
+        this.audience==='customer'?recipe.form:undefined);
+    }
     const form = this.audience==='customer'?page.locator(recipe.form+'[data-zonely-mcp-customer-form]'):page.locator(recipe.form);
     if(recipe.supportAction)return runSupportAction(this,{page,form,recipe,workflowId,operation,recordId,fields,files,envFields,mode});
     if(this.audience==='customer'){
