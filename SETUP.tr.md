@@ -1,6 +1,6 @@
 # Zonely MCP
 
-Zonely panelini, tema dosyalarını ve yerel içerik araçlarını Codex'ten kullanın. MCP bilgisayarınızda çalışır. Panel işlemlerini sessizce arka planda yürütür. Dağıtım paketi bağlantısız başlar. Her kullanıcı kendi site adresini tanımlar ve sitenin panelinde kendi hesabıyla oturum açar.
+Yönetim panelinizi, tema dosyalarınızı ve yerel içerik araçlarını Codex’ten kullanın. MCP bilgisayarınızda çalışır. Panel işlemlerini sessizce arka planda yürütür. Dağıtım paketi bağlantısız başlar. Her kullanıcı kendi site adresini tanımlar ve sitenin panelinde kendi hesabıyla oturum açar.
 
 ## Kurulum
 
@@ -18,7 +18,7 @@ zonely-mcp codex-config
 
 Çalışan bir siteniz varsa `zonely-mcp setup` ile adresini ve rehber dilini bağlayın. `zonely-mcp languages` Zonely'nin 19 rehber dilini listeler. Otomatik kurulum için `zonely-mcp setup --url https://siteniz.example --lang tr` kullanabilirsiniz.
 
-`codex-config` komutunun çıktısını Codex'in `~/.codex/config.toml` dosyasına ekleyin, ardından Codex'i yeniden başlatın. Yeni sohbette “Zonely panelime bağlan. Duyurularımı listele.” yazabilirsiniz. Oturum gerekiyorsa “Giriş ekranını aç” yazıp sitenizde oturum açın. [Codex MCP yapılandırması](https://learn.chatgpt.com/docs/extend/mcp?surface=app)
+`codex-config` komutunun çıktısını Codex'in `~/.codex/config.toml` dosyasına ekleyin, ardından Codex'i yeniden başlatın. Yeni sohbette “Yönetim panelime bağlan. Duyurularımı listele.” yazabilirsiniz. Oturum gerekiyorsa “Giriş ekranını aç” yazıp sitenizde oturum açın. [Codex MCP yapılandırması](https://learn.chatgpt.com/docs/extend/mcp?surface=app)
 
 Başarılı girişin ardından giriş ekranı kapanır ve sonraki komutlar oturumu arka planda kullanır. Duyuru ve destek listeleri için `zonely_panel_records` kullanılır. “McpTest kullanıcısına 500 kredi ekle” gibi bir işlemde `zonely_member_credit` önce tam kullanıcı adını ve mevcut bakiyeyi doğrular. Uygulama, önizlemedeki kullanıcı kimliğini ister ve ardından bakiyeyi yeniden okur.
 
@@ -26,7 +26,7 @@ Destekleyen Zonely kurulumlarında aynı araç `direction=debit` ile kredi düş
 
 ## Başlangıç ve yayına hazırlık
 
-Yeni bir siteniz için bağlayacağınız çalışan bir adresiniz bulunmasa da MCP'yi istemcinize kaydedip başlayabilirsiniz. Örneğin **“Bana ait oyun.example.com alan adı için 0 TL deneme lisansını önizle ve DNS adımına kadar ilerle.”** yazın. Kendi hesabınızda oturum açın ve önizlemedeki alan adı ile sıfır tutarı onaylayın. MCP, lisans kaydını hesabınızdan doğrular ve ilgili ürünün DNS kılavuzuna yönlendirir. DNS kayıtlarını kendi sağlayıcınızda yönetirsiniz. Ardından aynı hesapta barındırmayı başlatabilir ve site açılınca ilk yönetici kurulumunu tamamlayabilirsiniz.
+Alan adınızı kendi sunucunuza yönlendirin. Mevcut lisansınızı sitenizin kurulum ekranında kendi hesabınızla doğrulayın. MySQL bağlantısını son adımda sınayın. Parola veya anahtarları asistana göndermeyin.
 
 `zonely_onboarding` resmi başlangıç rehberlerini 19 dilde ve ilgili panel iş akışlarıyla birlikte sunar. Aktif site yönetimi için siteniz açıldıktan sonra `setup` ile adresini bağlayabilirsiniz.
 
@@ -65,6 +65,15 @@ Codex, kurulumda seçtiğiniz dili ve Zonely dokümantasyonunu kullanır. “Zon
 Önceki sürümlerden geçerken güncel ZIP’i bir kez kurun. Kurulum dizini değişirse MCP istemcisindeki kayıt yolunu güncelleyin. İsteğe bağlı olarak istemci ortamında `ZONELY_AUTO_UPDATE=0` ayarıyla otomatik güncelleme kapatılabilir. `zonely-mcp check-update` ile elle kontrol yapılabilir.
 
 Argos ve PaddleOCR isteğe bağlıdır. Python 3.12 ortamına `python -m pip install -r requirements.txt` ile bağımlılıkları kurup `python scripts/setup-engine.py --install-models --install-ocr` ile modelleri hazırlayabilirsiniz. `ZONELY_PYTHON` ile o ortamın Python yolunu seçin. Rehber dilleri, yerelde kurulu çeviri ve OCR modellerinden bağımsızdır.
+
+## Panel kapsamı
+
+Paket Zonely'nin 150 rehberini, kayıtlı panel akışlarını ve mevcut API kataloğunu kullanır. Bir işlemin listelenmesi kayıt testinin geçtiği anlamına gelmez. Örneğin Google sağlayıcı anahtarının kaydı ve geri okunması doğrulandı. Google ile giriş, sağlayıcı anahtarlarıyla ayrıca doğrulanmalıdır. Sitenin sürümü, kurulu eklentiler ve kullanıcının yetkileri kullanılabilecek işlemleri belirler.
+
+## Özel modüller
+
+ZIP dosyasını önce yerel olarak denetleyin. Önizlemede kurulu sürümü, hedef temayı ve paketin özetini inceleyin. Kurulum mevcut modülün üzerine yazmaz. Güncelleme için dosyalar ile veritabanını yedekleyin ve yeni sürümü onaylayın. Devre dışı bir modülü tekrar yüklemeden etkinleştirebilirsiniz.
+
 
 ## İsteğe bağlı hata bildirimi
 

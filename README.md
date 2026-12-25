@@ -1,8 +1,8 @@
-![Zonely MCP — Manage your Zonely site with an AI assistant](assets/zonely-mcp-cover.png)
+![Zonely MCP — Manage your site with an AI assistant](assets/zonely-mcp-cover.png)
 
 # Zonely MCP
 
-Connect your Zonely control panel to an AI assistant. Manage site content, store operations, user accounts, and integrations. Edit themes through SFTP, consult the official documentation, and develop custom PHP modules from the same conversation.
+Connect your admin panel to an AI assistant. Manage site content, store operations, user accounts, and integrations. Edit themes through SFTP, consult the official documentation, and develop custom PHP modules from the same conversation.
 
 [Download Zonely MCP](https://github.com/zonely-gen-tr/zonely-mcp/releases/latest) · [Zonely documentation](https://docs.zonely.gen.tr/) · [Report an issue](https://github.com/zonely-gen-tr/zonely-mcp/issues)
 
@@ -23,23 +23,27 @@ The release includes background batch setup and a module installer with dedicate
 
 1. Download the ZIP from [Releases](https://github.com/zonely-gen-tr/zonely-mcp/releases/latest) and extract it. The package requires Node.js 24 or later.
 2. Open the extracted folder in Codex and ask: **“Install Zonely MCP for my site and use English for the documentation.”** Follow the setup instructions included in the package.
-3. Link your site profile and sign in to your Zonely panel when prompted. Try **“List the latest announcements on my site.”**
+3. Link your site profile and sign in to your admin panel when prompted. Try **“List the latest announcements on my site.”**
 
 The package also includes local MCP setup instructions for Claude Code and other clients that support local stdio servers.
 
-Starting with v1.0.2, the first MCP operation checks the official release in the background. Verified updates activate on the next MCP connection. Install v1.0.2 once to enable updates from an older installation.
+Starting with v1.0.2, the first MCP operation checks the official release in the background. Verified updates activate on the next MCP connection. If your client predates automatic updates, download the current release once.
 
 ### Starting a new site
 
-Ask for a trial preview for a domain you control. Sign in to your Zonely account and confirm the domain and the zero total before applying. The account's DNS guide then shows how to connect your domain. Once your site is ready, link it to your assistant.
+Prepare HTTPS and a MySQL database on your hosting account. Upload the site files and open your domain. Verify your existing domain license in the site installer using your own account. MCP connects to your installed site and cannot issue a site license. Test the database connection in the final step, then link your site to the assistant.
+
+### Administration forms
+
+Zonely MCP uses the dedicated editor pages for in-game products, categories, roles, and support tickets when the connected panel provides them. The same workflows support older panel installations through their existing forms. Preview opens or reads the form without submitting changes.
+
+## Theme previews
+
+`zonely_theme_capture_previews` uses the public homepage and the signed-in Themes panel. Use `mode: "preview"` to check that both views render, or `mode: "apply"` to save and verify the two card images. The theme must be active, private, and managed by the connected site.
 
 ## Example requests
 
 > Create a private BoxPvP theme draft. Add an arena introduction and feature existing store products on the homepage.
-
-> Capture the live homepage in light and dark, then save both screenshots to the card for my active private theme.
-
-`zonely_theme_capture_previews` uses the public homepage and the signed-in Themes panel. Use `mode: "preview"` to check that both views render, or `mode: "apply"` to save and verify the two card images. The theme must be active, private, and managed by the connected site.
 
 > Upload this image to the media library, verify its published link, and use it on my game card.
 
@@ -47,12 +51,18 @@ Ask for a trial preview for a domain you control. Sign in to your Zonely account
 
 > Review my Survival store plan before creating the categories and membership tiers.
 
-## Help and documentation
+## Optional diagnostics
 
 Starting in v1.0.3, set `ZONELY_DIAGNOSTICS=1` in the MCP server environment to share operation failures and slow calls with Zonely. Reports contain the MCP version, tool name, and a fixed diagnostic code. The feature is off by default and runs in the background when enabled.
+
+## Help and documentation
 
 Use the official [Zonely documentation](https://docs.zonely.gen.tr/) for platform guides. See the [setup guide](SETUP.tr.md) for client configuration and site connection instructions.
 
 ## Source and license
 
 Browse the [Zonely MCP source](src/) and the [installation instructions for coding assistants](AGENTS.md). Zonely retains all rights to its source and official releases. Installing and using an official copy is permitted under the [license](LICENSE). Redistribution requires prior written permission.
+
+### Private modules
+
+Use the module installer in inspect mode to check a ZIP in the import folder without a site session. Preview compares the module to the site and the selected theme. Apply installs a missing module. Activate applies an existing disabled version without uploading. Update requires a newer private Workspace package, the current version and the exact SHA-256 from preview. Back up the module and its data before replacing files. Server validation still runs when you submit the package.

@@ -22,7 +22,7 @@ async function setup() {
     if (!process.stdin.isTTY) throw Error('Provide --url and --lang. Use zonely-mcp languages to see language codes.');
     const prompt = createInterface({input: process.stdin, output: process.stdout});
     try {
-      values.url ??= await prompt.question('Zonely site URL  ');
+      values.url ??= await prompt.question('Site URL  ');
       console.log(documentationLanguages().map(({code, name}) => `${code} · ${name}`).join('\n'));
       values.lang ??= await prompt.question('Documentation language [en]  ');
       values.lang ||= 'en';

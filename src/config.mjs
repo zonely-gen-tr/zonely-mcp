@@ -17,7 +17,6 @@ export function config() {
   const runtime = path.join(settingsDirectory(), 'sites', binding);
   return {
     base, runtime, connection, apiCredential: settings.apiCredential,
-    accountDirectory: path.join(settingsDirectory(), 'account-provisioning'),
     python: process.env.ZONELY_PYTHON ?? settings.python ?? (process.platform === 'win32' ? 'python' : 'python3'),
     imports: path.join(runtime, 'imports'), media: path.join(runtime, 'media'),
     worker: path.join(base, 'src', 'worker.py'), workerLog: path.join(runtime, 'worker.log'),

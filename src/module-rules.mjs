@@ -1,7 +1,14 @@
+import {packageLimits,tableTypes} from './module-package.mjs';
 export function moduleRules(){
   return {
-    package:{manifest:['config.json','module.json'],archiveBytes:30*1024*1024,entries:1500,
-      expandedBytes:30*1024*1024,fileBytes:4*1024*1024,apiFileBytes:256*1024},
+    package:{...packageLimits,manifest:['module.json','config.json','manifest.json','manifest/config.json'],
+      scope:'Private ZIP only. Use a lowercase hyphenated id, version, public=false and visibility=hidden.',
+      workspace:'Use module.json and site/, admin/, drawers/, api/. Templates are non-executable.',
+      update:'Inspect offline, then preview. Only update a site-owned private module after approval and backups. Pass currentVersion as expectedVersion and package.sha256 as expectedSha256. Never retry uncertain writes automatically.'},
+    moduleTables:{limit:12,maxColumns:32,types:tableTypes,key:'Name a key64 primary column. Table and column identifiers must match ^[a-z][a-z0-9_]{0,30}$.',
+      example:{scores:{key:'player',columns:{player:'key64',points:'counter'}}}},
+    hostBound:{example:{player:{hostBound:true,file:'api/player.php',public:false,csrf:true,methods:['POST']}},
+      restrictions:'Only private modern modules. Verify the signed-in user and authorization in the action. All server validation still applies.'},
     templates:{format:'Public Zonely DSL or HTML',phpAllowed:false},
     api:{directory:'api/',extension:'.php',database:'Use the supplied moduleDb object and prepared statements',
       publicRead:'Declare public=true and methods=[GET] for public data',
@@ -33,6 +40,7 @@ export function moduleRules(){
       'Upload through the module endpoint','Apply to the authorized domain/theme',
       'Read the module API and page result','Add its menu entry after successful verification'],
     upload:{legacyField:'archive',workspaceField:'module_zip',tool:'zonely_module_install',visibility:'hidden',
+      workspaceSession:'The installer obtains a fresh Workspace CSRF token before upload. No user-supplied token is required.',
       workspaceLegacyPackage:'Use config.json, templates/, admin_templates/ and the supported module_api/ directory for legacy template modules.'},
     failures:{bad_extension:'Check the documented upload action and multipart field. If they match, verify the server supports module ZIP uploads.',
       pattern_match_php_tag:'Use the module ZIP endpoint. Keep the request WAF enabled.',

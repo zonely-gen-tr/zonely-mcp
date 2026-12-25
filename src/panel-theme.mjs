@@ -2,6 +2,7 @@ import * as z from 'zod/v4';
 import {matchesPost} from './panel-request.mjs';
 import {validateText} from './sftp.mjs';
 import {captureThemePreviews} from './panel-theme-previews.mjs';
+import {workspaceUrl, workspaceCsrf} from './panel-workspace.mjs';
 
 const themesPage = 'panel:site:page:main.selector-theme';
 const cards = 'article.theme-card[data-theme-id][data-theme-name]';
@@ -66,14 +67,8 @@ export function createPanelTheme(panel, name, mode) {
   });
 }
 
-function workspaceUrl(panel, action, query = {}) {
-  const url = new URL('/Files/Controllers/ControllersAll.php', panel.origin());
-  url.search = new URLSearchParams({main: 'Workspace', container: `Workspace${action}Controller`, ...query});
-  return url.href;
-}
-
 async function workspaceGet(panel, page, action, query) {
-  const response = await page.request.get(workspaceUrl(panel, action, query), {maxRedirects: 0, timeout: 12000});
+  const response = await page.request.get(workspaceUrl(panel.origin(), action, query), {maxRedirects: 0, timeout: 12000});
   const result = await response.json().catch(() => null);
   if (!response.ok() || result?.status !== 'success') throw Error('The signed-in Templates panel could not read the draft.');
   return result;
@@ -123,10 +118,10 @@ export function patchPanelTheme(panel, {theme, file, expectedHash, find, replace
     }
     if (Buffer.byteLength(content) > 512 * 1024) throw Error('The draft template exceeds the editor size limit.');
     if (content === current.content) return {theme, file, hash: current.hash, verified: true, submitted: false};
-    const bootstrap = await workspaceGet(panel, page, 'Bootstrap');
-    if (typeof bootstrap.csrf !== 'string' || !bootstrap.csrf || bootstrap.csrf.length > 1000) throw Error('The Templates editor could not verify the session.');
-    const response = await page.request.post(workspaceUrl(panel, 'FileSave'), {maxRedirects: 0, timeout: 15000,
-      multipart: {csrf_token: bootstrap.csrf, root: 'themes', path: remoteFile, hash: current.hash, content, theme: active}}).catch(() => null);
+    const origin = panel.origin();
+    const token = await workspaceCsrf(page.request, origin);
+    const response = await page.request.post(workspaceUrl(origin, 'FileSave'), {maxRedirects: 0, timeout: 15000,
+      multipart: {csrf_token: token, root: 'themes', path: remoteFile, hash: current.hash, content, theme: active}}).catch(() => null);
     const result = await response?.json().catch(() => null);
     const fresh = await readDraftFile(panel, page, remoteFile);
     if (fresh.content !== content) return {theme, file, submitted: Boolean(response), verified: false,
